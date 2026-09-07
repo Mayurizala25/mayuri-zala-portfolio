@@ -24,7 +24,7 @@ if (substr($basePath, -1) !== '/') {
 }
 define('BASE_PATH', $basePath);
 
-$sessionDir = __DIR__ . '/tmp';
+$sessionDir = isLocalEnvironment() ? __DIR__ . '/tmp' : sys_get_temp_dir();
 if (!is_dir($sessionDir)) {
     @mkdir($sessionDir, 0755, true);
 }
