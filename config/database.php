@@ -204,19 +204,7 @@ function getDBConnection(): PDO
         ]);
     } catch (PDOException $e) {
         error_log('Database connection failed: ' . $e->getMessage());
-
-        if (PHP_SAPI !== 'cli') {
-            http_response_code(500);
-
-            // Display exact exception message in local/development environment for debugging
-            if (isLocalEnvironment()) {
-                die('Database Connection Error: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'));
-            }
-
-            die('The database is temporarily unavailable. Please try again later.');
-        }
-
-        throw new RuntimeException('Database connection failed: ' . $e->getMessage(), 0, $e);
+        throw $e;
     }
 
     return $pdo;
