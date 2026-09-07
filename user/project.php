@@ -8,7 +8,7 @@ ensureProjectImagesTable($db);
 
 $projectId = (int)($_GET['id'] ?? 0);
 if ($projectId <= 0) {
-    header('Location: index.php');
+    header('Location: ' . BASE_PATH . 'index.php');
     exit;
 }
 
@@ -16,7 +16,7 @@ $projectStmt = $db->prepare('SELECT * FROM projects WHERE id = :id LIMIT 1');
 $projectStmt->execute(['id' => $projectId]);
 $project = $projectStmt->fetch();
 if (!$project) {
-    header('Location: index.php');
+    header('Location: ' . BASE_PATH . 'index.php');
     exit;
 }
 
@@ -55,7 +55,7 @@ if (!empty($project['technologies'])) {
     $projectTech = htmlspecialchars($project['tech_stack'], ENT_QUOTES, 'UTF-8');
 }
 
-$projectCategory = 'Web Development';
+$projectCategory="";
 if (!empty($project['category'])) {
     $projectCategory = $project['category'];
 } elseif (!empty($project['project_type'])) {
@@ -94,19 +94,7 @@ if (!empty($project['role'])) {
 $projectRole = htmlspecialchars($projectRole, ENT_QUOTES, 'UTF-8');
 
 function resolveAssetPath(?string $path): string {
-    if (empty($path)) {
-        return '';
-    }
-    if (preg_match('/^https?:\/\//i', $path)) {
-        return $path;
-    }
-    if (strpos($path, '/uploads/') === 0) {
-        return '..' . $path;
-    }
-    if (strpos($path, 'uploads/') === 0) {
-        return '../' . $path;
-    }
-    return $path;
+    return resolvePublicAssetPath($path);
 }
 
 function fileExistsSafe(?string $webPath): bool {
@@ -116,14 +104,8 @@ function fileExistsSafe(?string $webPath): bool {
     if (preg_match('/^https?:\/\//i', $webPath)) {
         return true;
     }
-    $cleanPath = ltrim($webPath, '/');
-    $baseDir = dirname(__DIR__);
-    $parsedUrl = parse_url($cleanPath, PHP_URL_PATH);
-    if ($parsedUrl === false || $parsedUrl === null) {
-        return false;
-    }
-    $realFilePath = $baseDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $parsedUrl);
-    return file_exists($realFilePath) && is_file($realFilePath);
+    $realFilePath = resolveFilesystemPath($webPath);
+    return $realFilePath !== null && file_exists($realFilePath) && is_file($realFilePath);
 }
 
 ?>
@@ -688,7 +670,7 @@ function fileExistsSafe(?string $webPath): bool {
                     </div>
 
                     <div class="action-row">
-                        <a href="index.php" class="btn btn-secondary">Back</a>
+                        <a href="<?= rtrim(BASE_PATH, '/') ?>/user/index.php#projects" class="btn btn-secondary">Back</a>
                         <?php if (!empty($project['link'])): ?>
                             <a href="<?= $projectLink ?>" target="_blank" rel="noopener" class="btn btn-primary">
                                 <?= strpos(strtolower($projectLink), 'github.com') !== false ? 'GitHub' : 'Live Demo' ?>
@@ -845,7 +827,7 @@ function fileExistsSafe(?string $webPath): bool {
                 </div>
 
                 <div class="back-bar">
-                    <a href="index.php" class="btn btn-secondary">Back</a>
+                    <a href="<?= rtrim(BASE_PATH, '/') ?>/user/index.php#projects" class="btn btn-secondary">Back</a>
                 </div>
             </div>
         </section> -->

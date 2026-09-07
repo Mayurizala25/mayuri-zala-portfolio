@@ -1,0 +1,16 @@
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Keep PHP files accessible directly when they exist.
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Prevent directory listing and route unknown URLs safely.
+    RewriteRule ^ index.php [L,QSA]
+</IfModule>
+
+ErrorDocument 403 /index.php

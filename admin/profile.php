@@ -17,10 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $name = trim((string)($_POST['name'] ?? ''));
         $aboutText = trim((string)($_POST['about_text'] ?? ''));
         $education = trim((string)($_POST['education'] ?? ''));
-        $internship = trim((string)($_POST['internship'] ?? ''));
+        $experience = trim((string)($_POST['experience'] ?? ''));
 
-        if ($name === '' || $aboutText === '' || $education === '' || $internship === '') {
-            $error = 'Profile name, biography, education, and internship fields are required.';
+        if ($name === '' || $aboutText === '' || $education === '' || $experience === '') {
+            $error = 'Profile name, biography, education, and experience fields are required.';
         } else {
             try {
                 $resumePath = $_POST['current_resume'] ?? null;
@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'name' => $name,
                         'about' => $aboutText,
                         'edu' => $education,
-                        'intern' => $internship,
+                        'intern' => $experience,
                         'resume' => $resumePath,
                     ]);
                     $success = 'Profile details updated successfully!';
@@ -120,8 +120,8 @@ if ($profile === false) {
                         <textarea id="education" name="education" rows="4" class="form-control" placeholder="List degrees and schools..." required><?= htmlspecialchars($profile['education'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="form-group">
-                        <label for="internship">Internship Info</label>
-                        <textarea id="internship" name="internship" rows="4" class="form-control" placeholder="List internship roles..." required><?= htmlspecialchars($profile['internship'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+                        <label for="experience">Experience Info</label>
+                        <textarea id="experience" name="experience" rows="4" class="form-control" placeholder="List experience highlights..." required><?= htmlspecialchars($profile['internship'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
                     </div>
                 </div>
 

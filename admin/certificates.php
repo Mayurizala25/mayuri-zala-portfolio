@@ -99,9 +99,9 @@ if ($action === 'delete') {
             $stmt->execute(['id' => $deleteId]);
             $currentFile = $stmt->fetchColumn();
 
-            if ($currentFile && strpos($currentFile, '/uploads/') === 0) {
-                $filePath = __DIR__ . '/..' . $currentFile;
-                if (file_exists($filePath)) {
+            $filePath = resolveFilesystemPath(is_string($currentFile) ? $currentFile : null);
+            if ($filePath && file_exists($filePath)) {
+                if (is_file($filePath)) {
                     unlink($filePath);
                 }
             }
@@ -216,7 +216,7 @@ $certificates = $certificatesStmt->fetchAll();
                         <input type="file" id="cert_file" name="cert_file" class="form-control" accept=".pdf,image/*">
                         <?php if ($action === 'edit' && !empty($editCert['file_path'])): ?>
                             <p style="margin-top: 8px; font-size: 0.85rem; color: var(--text-muted);">
-                                Current Document: <a href="<?= htmlspecialchars('..' . $editCert['file_path'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="text-decoration: underline; color: var(--primary);">View Current Document</a>
+                                Current Document: <a href="<?= htmlspecialchars(resolvePublicAssetPath($editCert['file_path']), ENT_QUOTES, 'UTF-8') ?>" target="_blank" style="text-decoration: underline; color: var(--primary);">View Current Document</a>
                             </p>
                         <?php endif; ?>
                     </div>

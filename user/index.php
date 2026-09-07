@@ -21,24 +21,35 @@ function safeUrl(?string $url): string {
     }
     return '#';
 }
+/**
+ * Resolve the first uploaded profile photo, if present.
+ */
+function resolveProfilePhotoPath(): string
+{
+    $profileDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'profile' . DIRECTORY_SEPARATOR;
+    if (!is_dir($profileDir)) {
+        return rtrim(BASE_PATH, '/') . '/websitepic.jpeg';
+    }
 
+    $files = [];
+    foreach (glob($profileDir . '*') as $file) {
+        if (is_file($file) && preg_match('/\.(jpg|jpeg|png|gif|webp)$/i', $file)) {
+            $files[] = $file;
+        }
+    }
+
+    if ($files === []) {
+        return rtrim(BASE_PATH, '/') . '/websitepic.jpeg';
+    }
+
+    sort($files, SORT_STRING);
+    return rtrim(BASE_PATH, '/') . '/uploads/profile/' . basename($files[0]);
+}
 /**
  * Resolves path so it functions in subdirectories relative to the user/ directory
  */
 function resolveAssetPath(?string $path): string {
-    if (empty($path)) {
-        return '';
-    }
-    if (preg_match('/^https?:\/\//i', $path)) {
-        return $path;
-    }
-    if (strpos($path, '/uploads/') === 0) {
-        return '..' . $path;
-    }
-    if (strpos($path, 'uploads/') === 0) {
-        return '../' . $path;
-    }
-    return $path;
+    return resolvePublicAssetPath($path);
 }
 
 /**
@@ -51,18 +62,52 @@ function fileExistsSafe(?string $webPath): bool {
     if (preg_match('/^https?:\/\//i', $webPath)) {
         return true; 
     }
-    
-    // Resolve relative path to root folder C:\xampp\htdocs\mywebsite
-    $cleanPath = ltrim($webPath, '/');
-    $baseDir = dirname(__DIR__); 
-    
-    $parsedUrl = parse_url($cleanPath, PHP_URL_PATH);
-    if ($parsedUrl === false || $parsedUrl === null) {
-        return false;
+
+    $realFilePath = resolveFilesystemPath($webPath);
+    return $realFilePath !== null && file_exists($realFilePath) && is_file($realFilePath);
+}
+
+/**
+ * Return a clean icon class for skill badges.
+ */
+function getSkillIcon(?string $label): string {
+    $iconMap = [
+        'html' => 'fa-brands fa-html5',
+        'html5' => 'fa-brands fa-html5',
+        'css' => 'fa-brands fa-css3-alt',
+        'css3' => 'fa-brands fa-css3-alt',
+        'javascript' => 'fa-brands fa-js',
+        'js' => 'fa-brands fa-js',
+        'php' => 'fa-brands fa-php',
+        'mysql' => 'fa-solid fa-database',
+        'react' => 'fa-brands fa-react',
+        'wordpress' => 'fa-brands fa-wordpress',
+        'git' => 'fa-brands fa-git-alt',
+        'github' => 'fa-brands fa-github',
+        'bootstrap' => 'fa-brands fa-bootstrap',
+        'tailwind' => 'fa-solid fa-wind',
+        'flutter' => 'fa-solid fa-mobile-screen-button',
+        'firebase' => 'fa-solid fa-fire',
+        'sql' => 'fa-solid fa-database',
+        'figma' => 'fa-brands fa-figma',
+        'communication' => 'fa-solid fa-comments',
+        'problem solving' => 'fa-solid fa-lightbulb',
+        'team collaboration' => 'fa-solid fa-people-group',
+        'adaptability' => 'fa-solid fa-arrows-rotate',
+        'lead generation' => 'fa-solid fa-bullhorn',
+        'english' => 'fa-solid fa-language',
+        'hindi' => 'fa-solid fa-language',
+        'gujarati' => 'fa-solid fa-language',
+    ];
+
+    $normalized = strtolower(trim((string)$label));
+    foreach ($iconMap as $keyword => $iconClass) {
+        if (strpos($normalized, $keyword) !== false) {
+            return $iconClass;
+        }
     }
-    
-    $realFilePath = $baseDir . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $parsedUrl);
-    return file_exists($realFilePath) && is_file($realFilePath);
+
+    return 'fa-solid fa-code';
 }
 
 $dbError = null;
@@ -78,7 +123,7 @@ try {
     $db = getDBConnection();
     ensureProjectImagesTable($db);
 
-    // 1. Fetch Profile Data (About, Education, Internship, Resume)
+    // 1. Fetch Profile Data (About, Education, Resume)
     $profileStmt = $db->query('SELECT * FROM profile WHERE id = 1 LIMIT 1');
     $profile = $profileStmt->fetch();
 
@@ -167,8 +212,36 @@ try {
                 $contactSuccess = 'Success! Your message has been received and saved. I will reply shortly.';
                 $contactForm = ['name' => '', 'email' => '', 'message' => ''];
 
-                if (function_exists('mail')) {
-                    @mail($recipientEmail, $subject, $messageBody, implode("\r\n", $headers));
+                // Try PHPMailer via SMTP if configured, otherwise fallback to mail()
+                $smtpHost = env('SMTP_HOST', '');
+                if (!empty($smtpHost) && class_exists('\PHPMailer\PHPMailer\PHPMailer')) {
+                    // Use PHPMailer
+                    $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+                    try {
+                        $mail->isSMTP();
+                        $mail->Host = $smtpHost;
+                        $mail->SMTPAuth = true;
+                        $mail->Port = (int) env('SMTP_PORT', 587);
+                        $mail->Username = env('SMTP_USER', '');
+                        $mail->Password = env('SMTP_PASS', '');
+                        $mail->SMTPSecure = env('SMTP_SECURE', 'tls');
+                        $from = env('SMTP_FROM_EMAIL', $recipientEmail);
+                        $fromName = env('SMTP_FROM_NAME', 'Portfolio Contact');
+                        $mail->setFrom($from, $fromName);
+                        $mail->addAddress($recipientEmail);
+                        $mail->Subject = $subject;
+                        $mail->Body = $messageBody;
+                        $mail->send();
+                    } catch (Exception $e) {
+                        error_log('PHPMailer error: ' . $e->getMessage());
+                        if (function_exists('mail')) {
+                            @mail($recipientEmail, $subject, $messageBody, implode("\r\n", $headers));
+                        }
+                    }
+                } else {
+                    if (function_exists('mail')) {
+                        @mail($recipientEmail, $subject, $messageBody, implode("\r\n", $headers));
+                    }
                 }
             } catch (Exception $e) {
                 $contactError = 'Could not send your message at this time. Please try again later.';
@@ -194,9 +267,8 @@ try {
 if (empty($profile)) {
     $profile = [
         'name' => 'Mayuri Zala',
-        'about_text' => 'I am a passionate Web Developer and Front-End Developer currently pursuing my MCA at R K University. I am currently working as an intern at GrowPioneer, where I build robust and elegant web applications.',
+        'about_text' => 'I am a passionate Web Developer and Front-End Developer currently pursuing my MCA at R K University. I build robust and elegant web applications with a strong focus on responsive design, clean code, and practical problem solving.',
         'education' => "BCA (2022 - 2025) - Saurashtra University (77%)\nMCA (2025 - 2027) - R K University",
-        'internship' => 'Current 3-month Internship at GrowPioneer focusing on real-world client websites, business development, and frontend interfaces.',
         'resume_path' => null
     ];
 }
@@ -220,7 +292,7 @@ if (empty($projects)) {
             'id' => 1,
             'title' => 'College Suggestion Box',
             'description' => 'A Flutter mobile application designed for students to submit digital feedback, complaints, and constructive college improvement ideas.',
-            'image_path' => '/uploads/projects/suggestion_box.jpg',
+            'image_path' => rtrim(BASE_PATH, '/') . '/uploads/projects/suggestion_box.jpg',
             'link' => 'https://github.com/Mayurizala25',
             'technologies' => 'Flutter, Dart, Firebase, Material 3'
         ],
@@ -228,7 +300,7 @@ if (empty($projects)) {
             'id' => 2,
             'title' => 'HastkalaHub',
             'description' => 'A modern React-based platform showcasing handicraft items by local artisans to bring local treasures to global markets.',
-            'image_path' => '/uploads/projects/hastkalahub.jpg',
+            'image_path' => rtrim(BASE_PATH, '/') . '/uploads/projects/hastkalahub.jpg',
             'link' => 'https://github.com/Mayurizala25',
             'technologies' => 'React, JavaScript, HTML5, CSS3, Tailwind CSS'
         ],
@@ -236,7 +308,7 @@ if (empty($projects)) {
             'id' => 3,
             'title' => 'Plant Nursery Website',
             'description' => 'A clean, responsive web application for browsing indoor/outdoor plants, managing seasonal care guides, and placing orders.',
-            'image_path' => '/uploads/projects/plant_nursery.jpg',
+            'image_path' => rtrim(BASE_PATH, '/') . '/uploads/projects/plant_nursery.jpg',
             'link' => 'https://github.com/Mayurizala25',
             'technologies' => 'PHP, MySQL, HTML5, CSS3, JavaScript'
         ],
@@ -244,7 +316,7 @@ if (empty($projects)) {
             'id' => 4,
             'title' => 'Admin Dashboard CMS',
             'description' => 'A robust PHP & MySQL based backend administrative portal to manage website contents, upload media, and review contact messages.',
-            'image_path' => '/uploads/projects/admin_dashboard.jpg',
+            'image_path' => rtrim(BASE_PATH, '/') . '/uploads/projects/admin_dashboard.jpg',
             'link' => 'https://github.com/Mayurizala25',
             'technologies' => 'PHP, MySQL, Bootstrap, Chart.js'
         ],
@@ -252,7 +324,7 @@ if (empty($projects)) {
             'id' => 5,
             'title' => 'Portfolio CMS',
             'description' => 'A premium, dynamic portfolio platform with custom page customization, settings management, and SEO metadata control.',
-            'image_path' => '/uploads/projects/portfolio_cms.jpg',
+            'image_path' => rtrim(BASE_PATH, '/') . '/uploads/projects/portfolio_cms.jpg',
             'link' => 'https://github.com/Mayurizala25',
             'technologies' => 'PHP, MySQL, HTML5, CSS3, Vanilla JS'
         ]
@@ -293,6 +365,7 @@ if (empty($certificates)) {
 }
 
 $contactEmail = filter_var(trim($settings['admin_email'] ?? ''), FILTER_VALIDATE_EMAIL) ?: 'mayurizala25@gmail.com';
+$profilePhotoPath = resolveProfilePhotoPath();
 $resumeSummary = 'MCA student with basic knowledge of PHP, MySQL, WordPress, and software development. Strong communication, problem-solving, and teamwork skills with interest in both technical development and client support. Eager to learn, grow professionally, and contribute to organizational success through dedication and continuous improvement.';
 $resumeProfileLabel = 'MCA Student';
 $resumeLocation = 'Rajkot, Gujarat, India';
@@ -300,7 +373,7 @@ $resumeRole = 'Business Development Executive (BDE)';
 
 // Make the resume PDF available from the project folder if the uploaded resume is missing
 if (empty($profile['resume_path'])) {
-    $fallbackResume = '/uploads/mayuri_zala_resume.pdf';
+    $fallbackResume = rtrim(BASE_PATH, '/') . '/uploads/mayuri_zala_resume.pdf';
     if (fileExistsSafe($fallbackResume)) {
         $profile['resume_path'] = $fallbackResume;
     }
@@ -337,50 +410,36 @@ $educationItems = [
     ],
 ];
 
-// Determine skills structure
-if (!empty($groupedSkills)) {
-    $skillsData = [];
-    foreach ($groupedSkills as $category => $items) {
-        $skillsData[$category] = [];
-        foreach ($items as $item) {
-            $skillsData[$category][] = [
-                'label' => $item['name'],
-                'level' => $item['proficiency'] >= 90 ? 'Advanced' : ($item['proficiency'] >= 75 ? 'Intermediate' : 'Basic'),
-                'percent' => $item['proficiency']
-            ];
-        }
-    }
-} else {
-    $skillsData = [
-        'Technical Skills' => [
-            ['label' => 'PHP', 'level' => 'Intermediate', 'percent' => 80],
-            ['label' => 'MySQL', 'level' => 'Intermediate', 'percent' => 80],
-            ['label' => 'HTML', 'level' => 'Advanced', 'percent' => 95],
-            ['label' => 'CSS', 'level' => 'Advanced', 'percent' => 90],
-            ['label' => 'JavaScript', 'level' => 'Intermediate', 'percent' => 85],
-            ['label' => 'WordPress', 'level' => 'Intermediate', 'percent' => 80],
-            ['label' => 'SQL', 'level' => 'Intermediate', 'percent' => 80],
-        ],
-        'Professional Skills' => [
-            ['label' => 'Communication', 'level' => 'Advanced', 'percent' => 95],
-            ['label' => 'Problem Solving', 'level' => 'Advanced', 'percent' => 90],
-            ['label' => 'Team Collaboration', 'level' => 'Advanced', 'percent' => 90],
-            ['label' => 'Adaptability', 'level' => 'Intermediate', 'percent' => 85],
-            ['label' => 'Lead Generation', 'level' => 'Intermediate', 'percent' => 80],
-        ],
-        'Languages' => [
-            ['label' => 'English', 'level' => 'Intermediate', 'percent' => 90],
-            ['label' => 'Hindi', 'level' => 'Advanced', 'percent' => 95],
-            ['label' => 'Gujarati', 'level' => 'Native', 'percent' => 100],
-        ],
-    ];
-}
+// Deterministic skills display for a clean, single-section recruiter-friendly layout.
+$skillsData = [
+    'Technical Skills' => [
+        'PHP',
+        'MySQL',
+        'HTML5',
+        'CSS3',
+        'JavaScript',
+        'ASP.NET',
+        'Flutter',
+        'SQL',
+        'Git',
+        'Web Development',
+        'Web Design',
+        'Responsive Web Design',
+        'UI/UX Design (Basic)',
+    ],
+    'Professional Skills' => [
+        'Business Development Executive',
+        'Lead Generation',
+        'Communication',
+        'Problem Solving',
+        'Team Collaboration',
+        'Adaptability',
+        'Client Communication',
+        'Time Management',
+    ],
+];
 
 $resumeCertificates = ['Soft Skills Training Certificate', '24-Hour CodeMind AI Hackathon Participation', 'AI Build-a-thon Participation'];
-$internshipCompany = 'GrowPioneer';
-$internshipRole = 'Business Development Executive (BDE)';
-$internshipDuration = 'Currently doing a 3-month internship (Ongoing)';
-$internshipFocusAreas = ['Client Communication', 'Lead Generation', 'Business Development', 'Requirement Gathering', 'Working on Real Projects'];
 
 // Get SEO config
 $seoTitle = $settings['seo_title'] ?? 'Mayuri Zala | Portfolio';
@@ -413,7 +472,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- AOS (Animate On Scroll) -->
     <link rel="stylesheet" href="https://unpkg.com/aos@next/dist/aos.css" />
-    <link rel="stylesheet" href="style.css?v=<?= time() ?>">
+    <link rel="stylesheet" href="<?= rtrim(BASE_PATH, '/') ?>/user/style.css?v=<?= time() ?>">
 </head>
 <body>
 
@@ -432,12 +491,11 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                 <li><a href="#about" class="nav-link">About</a></li>
                 <li><a href="#skills" class="nav-link">Skills</a></li>
                 <li><a href="#education" class="nav-link">Education</a></li>
-                <li><a href="#internship" class="nav-link">Internship</a></li>
                 <li><a href="#projects" class="nav-link">Projects</a></li>
                 <li><a href="#certificates" class="nav-link">Certificates</a></li>
                 <li><a href="#contact" class="nav-link">Contact</a></li>
                 <?php if (isAdminLoggedIn()): ?>
-                    <li><a href="../admin/dashboard.php" class="nav-link admin-link" aria-label="Access Admin Panel"><i class="fa-solid fa-gauge"></i> Admin</a></li>
+                    <li><a href="<?= htmlspecialchars(BASE_PATH . 'admin/dashboard.php', ENT_QUOTES, 'UTF-8') ?>" class="nav-link admin-link" aria-label="Access Admin Panel"><i class="fa-solid fa-gauge"></i> Admin</a></li>
                 <?php endif; ?>
             </ul>
             
@@ -479,8 +537,12 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                     <a href="<?= $resumeUrl ?>" target="_blank" rel="noopener" class="btn btn-primary" aria-label="View Resume PDF in a new tab">
                         <i class="fa-solid fa-file-pdf"></i> View Resume
                     </a>
-                    <a href="#contact" class="btn btn-outline" aria-label="Contact Me">
-                        <i class="fa-solid fa-envelope"></i> Contact Me
+                    <a href="https://wa.me/919409654191"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn-outline"
+                        aria-label="Contact Me">
+                        <i class="fa-brands fa-whatsapp"></i> Contact Me
                     </a>
                     <!-- <?php if ($resumeUrl !== '#'): ?>
                         <a href="<?= $resumeUrl ?>" download="Mayuri_Zala_Resume.pdf" class="btn btn-secondary" aria-label="Download CV">
@@ -493,28 +555,15 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
             <div class="hero-visual-panel" aria-hidden="true" data-aos="fade-left">
                 <div class="hero-avatar-card">
                     <div class="avatar-gradient-ring">
-                        <div class="avatar-inner-circle">
-                            <svg viewBox="0 0 100 100" class="hero-avatar-svg" aria-label="Developer Graphic">
-                                <defs>
-                                    <linearGradient id="avatarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="#0B2E4F" />
-                                        <stop offset="100%" stop-color="#164274" />
-                                    </linearGradient>
-                                    <linearGradient id="backGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                        <stop offset="0%" stop-color="#FFFFFF" />
-                                        <stop offset="100%" stop-color="#F0F4F9" />
-                                    </linearGradient>
-                                </defs>
-                                <circle cx="50" cy="50" r="48" fill="url(#backGrad)" stroke="#0B2E4F" stroke-width="2"/>
-                                <circle cx="50" cy="38" r="16" fill="url(#avatarGrad)" />
-                                <path d="M24 78 C 24 60, 76 60, 76 78 Z" fill="url(#avatarGrad)" />
-                                <path d="M40 46 L43 54 L57 54 L60 46" fill="none" stroke="#0B2E4F" stroke-width="2" stroke-linecap="round"/>
-                            </svg>
-                        </div>
-                    </div>
-                    <div class="hero-panel-badge">
-                        <i class="fa-solid fa-code"></i>
-                        <span>Web Developer</span>
+                        <?php if (!empty($profilePhotoPath) && fileExistsSafe($profilePhotoPath)): ?>
+                            <?php $profilePhotoFile = resolveFilesystemPath('/websitepic.jpeg'); ?>
+                            <?php $profilePhotoVersion = ($profilePhotoFile !== null && file_exists($profilePhotoFile)) ? filemtime($profilePhotoFile) : time(); ?>
+                            <div class="avatar-inner-circle">
+                                <img class="hero-avatar-photo" src="<?= htmlspecialchars(resolveAssetPath($profilePhotoPath) . '?v=' . $profilePhotoVersion, ENT_QUOTES, 'UTF-8') ?>" alt="Mayuri Zala profile photo" loading="eager">
+                            </div>
+                        <?php else: ?>
+                            <div class="avatar-inner-circle avatar-inner-circle--empty"></div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -537,7 +586,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                 <div class="about-card" data-aos="fade-up" data-aos-delay="100">
                     <div class="about-card-icon"><i class="fa-solid fa-bullseye"></i></div>
                     <h3>Career Objective</h3>
-                    <p>To leverage my academic foundations in computer applications and hands-on web development experience to secure an entry-level developer position or internship. Committed to bringing high dedication, continuous learning, and clean coding practices to an engineering team.</p>
+                    <p>To leverage my academic foundations in computer applications and hands-on web development experience to secure an entry-level developer position. Committed to bringing high dedication, continuous learning, and clean coding practices to an engineering team.</p>
                 </div>
 
                 <div class="about-card" data-aos="fade-up" data-aos-delay="200">
@@ -546,12 +595,8 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                     <p>Currently pursuing a Master of Computer Applications (MCA) at R K University with a strong academic standing. Completed Bachelor of Computer Applications (BCA) with 77% from Saurashtra University, displaying consistent commitment to technical excellence.</p>
                 </div>
 
-                <div class="about-card" data-aos="fade-up" data-aos-delay="300">
-                    <div class="about-card-icon"><i class="fa-solid fa-briefcase"></i></div>
-                    <h3>Internship Overview</h3>
-                    <p>Currently undergoing an internship at GrowPioneer as a Business Development Executive (BDE) and Web Developer. Gaining valuable expertise in client requirement gathering, lead generation, communication, and contributing to real production codebases.</p>
-                </div>
             </div>
+
         </div>
     </section>
 
@@ -559,7 +604,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
     <section id="projects" class="projects" data-aos="fade-up">
         <div class="container">
             <h2 class="section-title">Featured Projects</h2>
-            <p class="section-subtitle">Software and web portals built during my studies and internship</p>
+            <p class="section-subtitle">Software and web portals built during my studies and project work</p>
 
             <div class="projects-grid">
                 <?php if (empty($projects)): ?>
@@ -586,11 +631,11 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
 
                             <div class="project-info">
                                 <span class="project-category">
-                                    <?= htmlspecialchars(!empty($project['category']) ? $project['category'] : (!empty($project['project_type']) ? $project['project_type'] : 'Web Project'), ENT_QUOTES, 'UTF-8') ?>
+
                                 </span>
                                 <h3 class="project-title"><?= htmlspecialchars($project['title'], ENT_QUOTES, 'UTF-8') ?></h3>
                                 <p class="project-desc"><?= htmlspecialchars($project['description'], ENT_QUOTES, 'UTF-8') ?></p>
-                                <a class="project-link" href="project.php?id=<?= (int)$project['id'] ?>">View Details <span>→</span></a>
+                                <a class="project-link" href="<?= htmlspecialchars(rtrim(BASE_PATH, '/') . '/user/project.php?id=' . (int)$project['id'], ENT_QUOTES, 'UTF-8') ?>">View Details <span>→</span></a>
                             </div>
                         </div>
                     <?php endforeach; ?>
@@ -649,62 +694,22 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
         </div>
     </section>
 
-    <!-- Internship Section -->
-    <section id="internship" class="internship" data-aos="fade-up">
-        <div class="container">
-            <h2 class="section-title">Internship Experience</h2>
-            <p class="section-subtitle">Real-world training and development accomplishments</p>
-
-            <div class="internship-grid">
-                <div class="internship-card" data-aos="fade-up">
-                    <div class="internship-header">
-                        <div>
-                            <h3><?= htmlspecialchars($internshipRole, ENT_QUOTES, 'UTF-8') ?></h3>
-                            <p class="internship-company"><?= htmlspecialchars($internshipCompany, ENT_QUOTES, 'UTF-8') ?></p>
-                        </div>
-                        <a href="https://growpioneer.com/" target="_blank" rel="noopener" class="company-link"><i class="fa-solid fa-arrow-up-right-from-square"></i> GrowPioneer Website</a>
-                    </div>
-                    <p class="internship-duration"><strong>Duration:</strong> <?= htmlspecialchars($internshipDuration, ENT_QUOTES, 'UTF-8') ?></p>
-                    
-                    <h4 style="margin-top: 20px; margin-bottom: 12px; color: var(--primary);">Responsibilities & Focus Areas</h4>
-                    <ul class="internship-focus-list">
-                        <?php foreach ($internshipFocusAreas as $focus): ?>
-                            <li><i class="fa-solid fa-circle-check" style="color: var(--primary); margin-right: 8px;"></i> <?= htmlspecialchars($focus, ENT_QUOTES, 'UTF-8') ?></li>
-                        <?php endforeach; ?>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </section>
-
     <!-- Skills Section -->
     <section id="skills" class="skills" data-aos="fade-up">
         <div class="container">
             <h2 class="section-title">Skills & Expertise</h2>
-            <p class="section-subtitle">Technical capabilities, professional strengths, and languages</p>
+            <p class="section-subtitle">Core technologies and tools relevant to my web development profile</p>
 
             <div class="skills-grid">
-                <?php foreach ($skillsData as $category => $items): ?>
-                    <div class="skill-category-card" data-aos="fade-up">
-                        <h3>
-                            <?php 
-                            if (strpos(strtolower($category), 'tech') !== false) {
-                                echo '<i class="fa-solid fa-code"></i> ';
-                            } elseif (strpos(strtolower($category), 'prof') !== false || strpos(strtolower($category), 'soft') !== false) {
-                                echo '<i class="fa-solid fa-user-gear"></i> ';
-                            } else {
-                                echo '<i class="fa-solid fa-language"></i> ';
-                            }
-                            echo htmlspecialchars($category, ENT_QUOTES, 'UTF-8');
-                            ?>
-                        </h3>
+                <?php foreach ($skillsData as $categoryLabel => $skillLabels): ?>
+                    <div class="skill-category-card">
+                        <h3 class="skill-category-title"><?= htmlspecialchars($categoryLabel, ENT_QUOTES, 'UTF-8') ?></h3>
                         <div class="skill-badges-container">
-                            <?php foreach ($items as $skill): ?>
+                            <?php foreach ($skillLabels as $skillLabel): ?>
+                                <?php $skillIcon = getSkillIcon($skillLabel); ?>
                                 <span class="skill-badge-card">
-                                    <span class="skill-badge-name"><?= htmlspecialchars($skill['label'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <?php if (!empty($skill['level'])): ?>
-                                        <span class="skill-badge-level"><?= htmlspecialchars($skill['level'], ENT_QUOTES, 'UTF-8') ?></span>
-                                    <?php endif; ?>
+                                    <span class="skill-badge-icon"><i class="<?= htmlspecialchars($skillIcon, ENT_QUOTES, 'UTF-8') ?>" aria-hidden="true"></i></span>
+                                    <span class="skill-badge-name"><?= htmlspecialchars($skillLabel, ENT_QUOTES, 'UTF-8') ?></span>
                                 </span>
                             <?php endforeach; ?>
                         </div>
@@ -724,6 +729,9 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                 <?php if (!empty($certificates)): ?>
                     <?php foreach ($certificates as $cert): ?>
                         <div class="cert-card" data-aos="fade-up">
+                            <div class="cert-preview" aria-hidden="true">
+                                <i class="fa-solid fa-certificate"></i>
+                            </div>
                             <div class="cert-card-badge"><i class="fa-solid fa-award"></i></div>
                             <h3 class="cert-title"><?= htmlspecialchars($cert['title'] ?? 'Certification', ENT_QUOTES, 'UTF-8') ?></h3>
                             <p class="cert-issuer"><?= htmlspecialchars($cert['issuer'] ?? 'Issuer', ENT_QUOTES, 'UTF-8') ?></p>
@@ -737,6 +745,9 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                     <?php endforeach; ?>
                 <?php else: ?>
                     <div class="cert-card" data-aos="fade-up">
+                        <div class="cert-preview" aria-hidden="true">
+                            <i class="fa-solid fa-certificate"></i>
+                        </div>
                         <div class="cert-card-badge"><i class="fa-solid fa-award"></i></div>
                         <h3 class="cert-title">Soft Skills Training Certificate</h3>
                         <p class="cert-issuer">Issued by: University / Training Department</p>
@@ -744,6 +755,9 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                         <span class="cert-date">May 2026</span>
                     </div>
                     <div class="cert-card" data-aos="fade-up">
+                        <div class="cert-preview" aria-hidden="true">
+                            <i class="fa-solid fa-certificate"></i>
+                        </div>
                         <div class="cert-card-badge"><i class="fa-solid fa-award"></i></div>
                         <h3 class="cert-title">24-Hour CodeMind AI Hackathon</h3>
                         <p class="cert-issuer">Organized by: CodeMind</p>
@@ -751,6 +765,9 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                         <span class="cert-date">March 2026</span>
                     </div>
                     <div class="cert-card" data-aos="fade-up">
+                        <div class="cert-preview" aria-hidden="true">
+                            <i class="fa-solid fa-certificate"></i>
+                        </div>
                         <div class="cert-card-badge"><i class="fa-solid fa-award"></i></div>
                         <h3 class="cert-title">AI Build-a-thon</h3>
                         <p class="cert-issuer">Organized by: AI Build-a-thon Committee</p>
@@ -800,7 +817,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                     }
 
                     function copyEmail() {
-                        const email = '<?= htmlspecialchars($contactEmail, ENT_QUOTES, 'JS') ?>';
+                        const email = <?= json_encode($contactEmail, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;
                         const button = document.querySelector('.copy-email-btn');
                         if (!button) {
                             return;
@@ -870,7 +887,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
                     
                 </div>
 
-                <form id="contactForm" class="contact-form" action="#contact" method="POST" novalidate>
+                    <form id="contactForm" class="contact-form" action="<?= htmlspecialchars(rtrim(BASE_PATH, '/') . '/index.php', ENT_QUOTES, 'UTF-8') ?>" method="POST" novalidate>
                     <input type="hidden" name="csrf_token" value="<?= generateCSRFToken() ?>">
                     <input type="hidden" name="contact_form" value="1">
 
@@ -948,6 +965,6 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
         }
     });
     </script>
-    <script src="script.js" defer></script>
+    <script src="<?= rtrim(BASE_PATH, '/') ?>/user/script.js" defer></script>
 </body>
 </html>

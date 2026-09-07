@@ -77,7 +77,7 @@ $msgCount = $db->query('SELECT COUNT(*) FROM messages')->fetchColumn();
                 <div class="card-icon"><i class="fa-solid fa-user-gear"></i></div>
                 <div class="card-info">
                     <h3>Profile</h3>
-                    <p>Update biography statement, education, internship info, and download link for resume.</p>
+                    <p>Update biography statement, education, experience details, and download link for resume.</p>
                 </div>
             </a>
 

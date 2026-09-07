@@ -25,9 +25,9 @@ if ($action === 'delete_image') {
             $stmt = $db->prepare('SELECT image_path FROM project_images WHERE id = :id AND project_id = :project_id LIMIT 1');
             $stmt->execute(['id' => $deleteImageId, 'project_id' => $deleteProjectId]);
             $imagePath = $stmt->fetchColumn();
-            if ($imagePath && strpos($imagePath, '/uploads/') === 0) {
-                $filePath = __DIR__ . '/..' . $imagePath;
-                if (file_exists($filePath)) {
+            $filePath = resolveFilesystemPath(is_string($imagePath) ? $imagePath : null);
+            if ($filePath && file_exists($filePath)) {
+                if (is_file($filePath)) {
                     unlink($filePath);
                 }
             }
@@ -52,9 +52,9 @@ if ($action === 'delete_primary_image') {
             $stmt = $db->prepare('SELECT image_path FROM projects WHERE id = :id LIMIT 1');
             $stmt->execute(['id' => $projectId]);
             $currentImg = $stmt->fetchColumn();
-            if ($currentImg && strpos($currentImg, '/uploads/') === 0) {
-                $filePath = __DIR__ . '/..' . $currentImg;
-                if (file_exists($filePath)) {
+            $filePath = resolveFilesystemPath(is_string($currentImg) ? $currentImg : null);
+            if ($filePath && file_exists($filePath)) {
+                if (is_file($filePath)) {
                     unlink($filePath);
                 }
             }
@@ -211,11 +211,9 @@ if ($action === 'delete') {
             $stmt = $db->prepare('SELECT image_path FROM project_images WHERE project_id = :project_id');
             $stmt->execute(['project_id' => $deleteId]);
             while ($imagePath = $stmt->fetchColumn()) {
-                if ($imagePath && strpos($imagePath, '/uploads/') === 0) {
-                    $filePath = __DIR__ . '/..' . $imagePath;
-                    if (file_exists($filePath)) {
-                        unlink($filePath);
-                    }
+                $filePath = resolveFilesystemPath(is_string($imagePath) ? $imagePath : null);
+                if ($filePath && file_exists($filePath) && is_file($filePath)) {
+                    unlink($filePath);
                 }
             }
 
@@ -227,11 +225,9 @@ if ($action === 'delete') {
             $stmt->execute(['id' => $deleteId]);
             $currentImg = $stmt->fetchColumn();
 
-            if ($currentImg && strpos($currentImg, '/uploads/') === 0) {
-                $filePath = __DIR__ . '/..' . $currentImg;
-                if (file_exists($filePath)) {
-                    unlink($filePath);
-                }
+            $filePath = resolveFilesystemPath(is_string($currentImg) ? $currentImg : null);
+            if ($filePath && file_exists($filePath) && is_file($filePath)) {
+                unlink($filePath);
             }
 
             $stmt = $db->prepare('DELETE FROM projects WHERE id = :id');
@@ -345,14 +341,14 @@ $projects = $projectsStmt->fetchAll();
                                 <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 12px;">
                                     <?php foreach ($editProjectImages as $image): ?>
                                         <div style="position: relative; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;">
-                                            <img src="<?= htmlspecialchars('..' . $image['image_path'], ENT_QUOTES, 'UTF-8') ?>" alt="Screenshot" style="width: 100%; height: 100px; object-fit: cover;">
+                                            <img src="<?= htmlspecialchars(resolvePublicAssetPath($image['image_path']), ENT_QUOTES, 'UTF-8') ?>" alt="Screenshot" style="width: 100%; height: 100px; object-fit: cover;">
                                             <a href="projects.php?action=delete_image&project_id=<?= (int)$editProject['id'] ?>&image_id=<?= (int)$image['id'] ?>&token=<?= generateCSRFToken() ?>" onclick="return confirm('Delete this screenshot?');" class="btn btn-danger btn-sm" style="position: absolute; top: 8px; right: 8px; padding: 4px 8px; font-size: 0.75rem;">Delete</a>
                                         </div>
                                     <?php endforeach; ?>
 
                                     <?php if (!empty($editProject['image_path'])): ?>
                                         <div style="position: relative; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;">
-                                            <img src="<?= htmlspecialchars('..' . $editProject['image_path'], ENT_QUOTES, 'UTF-8') ?>" alt="Primary Screenshot" style="width: 100%; height: 100px; object-fit: cover;">
+                                            <img src="<?= htmlspecialchars(resolvePublicAssetPath($editProject['image_path']), ENT_QUOTES, 'UTF-8') ?>" alt="Primary Screenshot" style="width: 100%; height: 100px; object-fit: cover;">
                                             <a href="projects.php?action=delete_primary_image&project_id=<?= (int)$editProject['id'] ?>&token=<?= generateCSRFToken() ?>" onclick="return confirm('Delete this screenshot?');" class="btn btn-danger btn-sm" style="position: absolute; top: 8px; right: 8px; padding: 4px 8px; font-size: 0.75rem;">Delete</a>
                                         </div>
                                     <?php endif; ?>
@@ -389,7 +385,7 @@ $projects = $projectsStmt->fetchAll();
                                         <tr>
                                             <td>
                                                 <?php if (!empty($project['image_path'])): ?>
-                                                    <img src="<?= htmlspecialchars('..' . $project['image_path'], ENT_QUOTES, 'UTF-8') ?>" alt="thumbnail" style="width: 50px; height: 50px; object-fit: cover; border-radius: var(--radius-sm);">
+                                                    <img src="<?= htmlspecialchars(resolvePublicAssetPath($project['image_path']), ENT_QUOTES, 'UTF-8') ?>" alt="thumbnail" style="width: 50px; height: 50px; object-fit: cover; border-radius: var(--radius-sm);">
                                                 <?php else: ?>
                                                     <div style="width: 50px; height: 50px; background: var(--bg); display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); color: var(--text-muted);"><i class="fa-solid fa-image"></i></div>
                                                 <?php endif; ?>
