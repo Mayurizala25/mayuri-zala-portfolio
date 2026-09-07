@@ -3,26 +3,35 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config.php';
 
-$db = getDBConnection();
-ensureProjectImagesTable($db);
-
 $projectId = (int)($_GET['id'] ?? 0);
 if ($projectId <= 0) {
     header('Location: ' . BASE_PATH . 'index.php');
     exit;
 }
 
-$projectStmt = $db->prepare('SELECT * FROM projects WHERE id = :id LIMIT 1');
-$projectStmt->execute(['id' => $projectId]);
-$project = $projectStmt->fetch();
-if (!$project) {
+$project = null;
+$projectImages = [];
+
+try {
+    $db = getDBConnection();
+    ensureProjectImagesTable($db);
+
+    $projectStmt = $db->prepare('SELECT * FROM projects WHERE id = :id LIMIT 1');
+    $projectStmt->execute(['id' => $projectId]);
+    $project = $projectStmt->fetch();
+    if (!$project) {
+        header('Location: ' . BASE_PATH . 'index.php');
+        exit;
+    }
+
+    $imagesStmt = $db->prepare('SELECT image_path FROM project_images WHERE project_id = :project_id ORDER BY id ASC');
+    $imagesStmt->execute(['project_id' => $projectId]);
+    $projectImages = $imagesStmt->fetchAll(PDO::FETCH_COLUMN);
+} catch (PDOException $e) {
+    error_log('Project page database unavailable: ' . $e->getMessage());
     header('Location: ' . BASE_PATH . 'index.php');
     exit;
 }
-
-$imagesStmt = $db->prepare('SELECT image_path FROM project_images WHERE project_id = :project_id ORDER BY id ASC');
-$imagesStmt->execute(['project_id' => $projectId]);
-$projectImages = $imagesStmt->fetchAll(PDO::FETCH_COLUMN);
 
 if (!empty($project['image_path']) && !in_array($project['image_path'], $projectImages, true)) {
     array_unshift($projectImages, $project['image_path']);
