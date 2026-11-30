@@ -1,6 +1,26 @@
+# Local credentials and environment
 .env
+.env.*
+!.env.example
 config/.env
+
+# Runtime and generated files
+.tmp/
 tmp/*
+.vercel/
+*.log
+*.cache
+
+# User uploads and private documents
 uploads/*
 !uploads/.htaccess
-.vercel
+*.pdf
+
+# Database exports and local backups
+*.sql
+!database/schema.sql
+database/backups/
+*.zip
+
+# Separate design prototype and local tooling
+Developer design/
