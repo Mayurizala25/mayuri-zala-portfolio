@@ -1,6 +1,11 @@
 Options -Indexes
 DirectoryIndex index.php
 
+# Keep configuration, backup, and generated files out of the public document root.
+<FilesMatch "(?i)^(\.env(\..*)?|.*\.(sql|log|bak|old|zip|7z|tar|gz|dump))$">
+    Require all denied
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
@@ -12,5 +17,3 @@ DirectoryIndex index.php
     # Prevent directory listing and route unknown URLs safely.
     RewriteRule ^ index.php [L,QSA]
 </IfModule>
-
-ErrorDocument 403 /index.php

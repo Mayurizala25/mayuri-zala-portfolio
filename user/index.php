@@ -472,7 +472,7 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- AOS (Animate On Scroll) -->
     <link rel="stylesheet" href="https://unpkg.com/aos@next/dist/aos.css" />
-    <link rel="stylesheet" href="<?= rtrim(BASE_PATH, '/') ?>/user/style.css?v=<?= time() ?>">
+    <link rel="stylesheet" href="<?= rtrim(BASE_PATH, '/') ?>/user/style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
 </head>
 <body>
 
@@ -968,3 +968,4 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
     <script src="<?= rtrim(BASE_PATH, '/') ?>/user/script.js" defer></script>
 </body>
 </html>
+

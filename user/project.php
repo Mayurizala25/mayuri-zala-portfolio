@@ -172,6 +172,10 @@ function fileExistsSafe(?string $webPath): bool {
             align-items: center;
         }
 
+        .hero-grid > * {
+            min-width: 0;
+        }
+
         .hero-copy {
             animation: fadeUp 0.8s ease both;
         }
@@ -390,6 +394,7 @@ function fileExistsSafe(?string $webPath): bool {
 
         .gallery-thumb {
             width: 100px;
+            max-width: 100%;
             height: 70px;
             flex: 0 0 auto;
             padding: 0;
@@ -871,3 +876,4 @@ function fileExistsSafe(?string $webPath): bool {
     </script>
 </body>
 </html>
+
