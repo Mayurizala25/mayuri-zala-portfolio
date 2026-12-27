@@ -1,0 +1,10 @@
+{
+  "description": "Showcases a developer and UI/UX designer’s skills, experience, projects, and credentials, helping recruiters and clients explore their work and connect.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -54,7 +54,8 @@ function loadDotEnv(string $path): void
     }
 }
 
-// Attempt to load .env from project root (one directory up from /config)
+// Local overrides load first; process-level environment variables still take precedence.
+loadDotEnv(__DIR__ . '/../.env.local');
 loadDotEnv(__DIR__ . '/../.env');
 
 /**

@@ -118,6 +118,7 @@ $contactForm = [
     'email' => '',
     'message' => '',
 ];
+$projectCategories = $projectTechnologies = $projectLinks = [];
 
 try {
     $db = getDBConnection();
@@ -137,6 +138,21 @@ try {
     // 3. Fetch Projects
     $projectsStmt = $db->query('SELECT * FROM projects ORDER BY id DESC');
     $projects = $projectsStmt->fetchAll();
+
+    // Load project categories, technologies, and links without changing stored content.
+    if (!empty($projects)) {
+        $projectIds = array_map('intval', array_column($projects, 'id'));
+        $projectPlaceholders = implode(',', array_fill(0, count($projectIds), '?'));
+        $categoryStmt = $db->prepare("SELECT project_id, collection_key FROM project_collection_items WHERE project_id IN ($projectPlaceholders)");
+        $categoryStmt->execute($projectIds);
+        foreach ($categoryStmt->fetchAll() as $row) $projectCategories[(int)$row['project_id']][] = (string)$row['collection_key'];
+        $technologyStmt = $db->prepare("SELECT project_id, technology FROM project_technologies WHERE project_id IN ($projectPlaceholders) ORDER BY display_order, id");
+        $technologyStmt->execute($projectIds);
+        foreach ($technologyStmt->fetchAll() as $row) $projectTechnologies[(int)$row['project_id']][] = (string)$row['technology'];
+        $linkStmt = $db->prepare("SELECT DISTINCT project_id, label, url FROM project_links WHERE project_id IN ($projectPlaceholders) ORDER BY project_id, label, url");
+        $linkStmt->execute($projectIds);
+        foreach ($linkStmt->fetchAll() as $row) $projectLinks[(int)$row['project_id']][] = ['label' => (string)$row['label'], 'url' => safeUrl((string)$row['url'])];
+    }
 
     // 3a. Fetch project screenshots for gallery support
     $projectImages = [];
@@ -445,6 +461,61 @@ $resumeCertificates = ['Soft Skills Training Certificate', '24-Hour CodeMind AI 
 $seoTitle = $settings['seo_title'] ?? 'Mayuri Zala | Portfolio';
 $seoDescription = $settings['seo_description'] ?? 'Web Developer Portfolio';
 $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfolio';
+
+// Pass the existing database-backed portfolio content to the React homepage.
+$portfolioBuildDir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'portfolio-ui';
+$portfolioManifestPath = $portfolioBuildDir . DIRECTORY_SEPARATOR . '.vite' . DIRECTORY_SEPARATOR . 'manifest.json';
+$portfolioManifest = is_file($portfolioManifestPath) ? json_decode((string)file_get_contents($portfolioManifestPath), true) : [];
+$portfolioEntry = is_array($portfolioManifest) ? ($portfolioManifest['index.html'] ?? null) : null;
+$portfolioAssetBase = rtrim(BASE_PATH, '/') . '/portfolio-ui/';
+$frontendProjects = array_map(static function (array $project) use ($projectCategories, $projectTechnologies, $projectLinks): array {
+    $id = (int)($project['id'] ?? 0);
+    $categories = $projectCategories[$id] ?? [];
+    $type = in_array('academic', $categories, true) ? 'Academic' : ((stripos((string)($project['title'] ?? ''), 'KRAFO') !== false) ? 'Internship' : 'Professional');
+    $technologies = $projectTechnologies[$id] ?? [];
+    $links = $projectLinks[$id] ?? [];
+    return [
+        'id' => $id,
+        'name' => (string)($project['title'] ?? 'Project'),
+        'type' => $type,
+        'tag' => $technologies ? implode(' · ', $technologies) : str_replace([' | ', ', '], [' · ', ' · '], (string)($project['tagline'] ?? '')),
+        'desc' => (string)($project['description'] ?? ''),
+        'url' => !empty($project['link']) ? safeUrl((string)$project['link']) : '',
+        'extraLinks' => $links,
+        'detailsUrl' => rtrim(BASE_PATH, '/') . '/user/project.php?id=' . (int)($project['id'] ?? 0),
+    ];
+}, $projects ?? []);
+$frontendSkillGroups = [];
+$skillSource = !empty($groupedSkills) ? $groupedSkills : ($skillsData ?? []);
+foreach ($skillSource as $category => $items) {
+    $labels = array_map(static fn($item): string => is_array($item) ? (string)($item['name'] ?? '') : (string)$item, $items);
+    $frontendSkillGroups[] = [(string)$category, implode(' · ', array_filter($labels, static fn(string $label): bool => $label !== ''))];
+}
+$frontendCertificates = array_map(static function (array $certificate): array {
+    return [
+        'title' => (string)($certificate['title'] ?? 'Certificate'),
+        'issuer' => (string)($certificate['issuer'] ?? ''),
+        'issueDate' => !empty($certificate['issue_date']) ? date('M Y', strtotime((string)$certificate['issue_date'])) : '',
+        'description' => (string)($certificate['description'] ?? ''),
+    ];
+}, $certificates ?? []);
+$portfolioBootstrap = [
+    'name' => (string)($profile['name'] ?? 'Mayuri Zala'),
+    'about' => (string)($profile['about_text'] ?? ''),
+    'photo' => $profilePhotoPath,
+    'resume' => !empty($profile['resume_path']) ? resolveAssetPath((string)$profile['resume_path']) : '',
+    'csrfToken' => generateCSRFToken(),
+    'contactEndpoint' => rtrim(BASE_PATH, '/') . '/index.php',
+    'databaseError' => (string)($dbError ?? ''),
+    'projects' => $frontendProjects,
+    'skillGroups' => $frontendSkillGroups,
+    'certificates' => $frontendCertificates,
+    'links' => [
+        'github' => safeUrl($settings['github_url'] ?? ''),
+        'linkedin' => safeUrl($settings['linkedin_url'] ?? ''),
+        'email' => $contactEmail,
+    ],
+];
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -472,9 +543,24 @@ $seoKeywords = $settings['seo_keywords'] ?? 'Mayuri Zala, Web Developer, Portfol
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- AOS (Animate On Scroll) -->
     <link rel="stylesheet" href="https://unpkg.com/aos@next/dist/aos.css" />
-    <link rel="stylesheet" href="<?= rtrim(BASE_PATH, '/') ?>/user/style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
+    <?php if (is_array($portfolioEntry) && !empty($portfolioEntry['css'])): ?>
+        <?php foreach ($portfolioEntry['css'] as $cssFile): ?>
+            <link rel="stylesheet" href="<?= htmlspecialchars($portfolioAssetBase . ltrim((string)$cssFile, '/'), ENT_QUOTES, 'UTF-8') ?>">
+        <?php endforeach; ?>
+    <?php else: ?>
+        <link rel="stylesheet" href="<?= rtrim(BASE_PATH, '/') ?>/user/style.css?v=<?= filemtime(__DIR__ . '/style.css') ?>">
+    <?php endif; ?>
 </head>
 <body>
+
+    <?php if (is_array($portfolioEntry) && !empty($portfolioEntry['file'])): ?>
+        <div id="root"></div>
+        <script>window.portfolioData = <?= json_encode($portfolioBootstrap, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?>;</script>
+        <script type="module" src="<?= htmlspecialchars($portfolioAssetBase . ltrim((string)$portfolioEntry['file'], '/'), ENT_QUOTES, 'UTF-8') ?>"></script>
+    </body>
+    </html>
+        <?php exit; ?>
+    <?php endif; ?>
 
     <?php if ($dbError): ?>
         <div class="db-error-banner" role="alert">
