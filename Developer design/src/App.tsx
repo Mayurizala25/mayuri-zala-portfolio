@@ -32,7 +32,7 @@ const fallbackSkillGroups = [
 ];
 const fallbackProjects: PortfolioProject[] = [
   ['Restaurant Ordering System', 'Professional', 'GitHub Copilot', 'QR-based table ordering system with admin-side order tracking.', 'https://virtual-rudra-f50v19ibn-travel-2353.vercel.app/menu'],
-  ['KRAFO — Business Website', 'Professional', 'PHP · MySQL · Team project', 'Business website presenting honeycomb paper packaging products and export information.', 'https://krafo.in/'],
+  ['KRAFO — Business Website', 'Internship', 'PHP · MySQL · Team project', 'Business website presenting honeycomb paper packaging products and export information.', 'https://krafo.in/'],
   ['Travel Website', 'Professional', 'AI-assisted development', 'Designed and developed a travel website using AI-assisted web development.', 'https://travel-website-theta-snowy.vercel.app/'],
   ['Dental Clinics — Ivory & Royal', 'Professional', 'Web development', 'Clinic websites showcasing treatments, services, and appointment requests.', 'https://ivory-dental-clinic-delta.vercel.app/', 'https://royal-dental-clinic-liart.vercel.app/'],
   ['Coffee Shop Website', 'Professional', 'Claude AI', 'Designed a coffee shop website with AI-assisted design tools.', 'https://coffee-shop-website-tau-nine.vercel.app/Slowpour%20Coffee.dc.html'],
