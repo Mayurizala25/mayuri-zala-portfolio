@@ -8,7 +8,7 @@ type PortfolioData = {
   certificates?: Array<{ title: string; issuer?: string; issueDate?: string; description?: string }>;
   links?: { github?: string; linkedin?: string; email?: string };
 };
-type PortfolioProject = { id?: number; name: string; type: string; tag: string; desc: string; url: string; detailsUrl?: string; secondUrl?: string; extraLinks?: Array<{ label: string; url: string }> };
+type PortfolioProject = { id?: number; name: string; type: string; tag: string; desc: string; url?: string; detailsUrl?: string; secondUrl?: string; extraLinks?: Array<{ label: string; url: string }> };
 declare global { interface Window { portfolioData?: PortfolioData } }
 const portfolioData = window.portfolioData ?? {};
 
@@ -47,10 +47,26 @@ const fallbackProjects: PortfolioProject[] = [
 ].map(([name, type, tag, desc, url, secondUrl], i) => ({
   name, type, tag, desc, url, secondUrl,
 }));
-const projects = (portfolioData.projects?.length ? portfolioData.projects : fallbackProjects).map((project, i) => ({
-  ...project,
-  detailsUrl: 'detailsUrl' in project ? project.detailsUrl || '' : '',
-}));
+const projectWords = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g)?.filter(word => !['a', 'and', 'app', 'e', 'system', 'the', 'web', 'website', 'websites'].includes(word)).map(word => word.endsWith('s') ? word.slice(0, -1) : word) || [];
+const sameProject = (a: string, b: string) => {
+  const first = projectWords(a), second = projectWords(b);
+  const shared = first.filter(word => second.includes(word)).length;
+  return first.join('') === second.join('') || (shared >= 2 && shared === Math.min(first.length, second.length));
+};
+const databaseProjects = portfolioData.projects || [];
+const projects: Array<PortfolioProject & { detailsUrl: string }> = [
+  ...databaseProjects.map(project => {
+    const fallback = fallbackProjects.find(item => sameProject(item.name, project.name));
+    return {
+      ...fallback, ...project,
+      type: portfolioData.databaseError && fallback ? fallback.type : project.type,
+      tag: project.tag || fallback?.tag || '', desc: project.desc || fallback?.desc || '',
+      url: project.url || fallback?.url || '', secondUrl: project.secondUrl || fallback?.secondUrl,
+      detailsUrl: project.detailsUrl || '', extraLinks: [...(fallback?.extraLinks || []), ...(project.extraLinks || [])],
+    };
+  }),
+  ...fallbackProjects.filter(item => !databaseProjects.some(project => sameProject(item.name, project.name))).map(project => ({ ...project, detailsUrl: '' })),
+];
 const skillGroups = portfolioData.skillGroups?.length ? portfolioData.skillGroups : fallbackSkillGroups;
 const certificates: NonNullable<PortfolioData['certificates']> = portfolioData.certificates?.length ? portfolioData.certificates : [
   { title: 'Soft Skills Training Certificate' },
